@@ -7,17 +7,26 @@
  */
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Answer, type AnswerView } from "@/components/AnswersPanel";
 import { answerQuestionAction, cancelRunAction, openApplyBrowserAction, openLoginBrowserAction, requestRunAction } from "@/app/actions";
 
-export interface RunView { id: number; kind: "apply" | "research"; state: string; note: string | null; error: string | null; formUrl: string | null; costUsd: number }
+export type RunKind = "apply" | "research" | "values" | "prep";
+export interface RunView { id: number; kind: RunKind; state: string; note: string | null; error: string | null; formUrl: string | null; costUsd: number }
 export interface QuestionView { id: number; runId: number; kind: string; prompt: string; options: string[] | null; standing: boolean }
 
 const LIVE = new Set(["queued", "running", "needs_you", "ready"]);
+/** Tick-box research, cheapest first. Each ticked box queues its own run; they go one at a time. */
+const RESEARCH: { kind: Exclude<RunKind, "apply">; label: string; hint: string }[] = [
+  { kind: "values", label: "Values", hint: "What the employer values and looks for" },
+  { kind: "prep", label: "HireVue prep", hint: "Likely questions and your answer bullets" },
+  { kind: "research", label: "Deep research", hint: "Sourced role, pay, process, culture (slowest)" },
+];
+const KIND_LABEL: Record<RunKind, string> = { apply: "Apply", research: "Deep research", values: "Values", prep: "HireVue prep" };
 const LABEL: Record<string, string> = {
   queued: "Queued", running: "Working", needs_you: "Needs you", ready: "Ready for you", done: "Done", failed: "Failed", cancelled: "Cancelled",
 };
 
-function Card({ q, jobId }: { q: QuestionView; jobId: number }) {
+function Card({ q, jobId, answers }: { q: QuestionView; jobId: number; answers: AnswerView[] }) {
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -31,7 +40,10 @@ function Card({ q, jobId }: { q: QuestionView; jobId: number }) {
     <div className="rn-card" data-kind={q.kind}>
       <p className="rn-q">{q.prompt}</p>
       {q.kind === "review" ? (
-        <p className="rn-hint">Edit and approve the drafted answers in the Application answers section below, then confirm.</p>
+        <>
+          <p className="rn-hint">Edit and approve the drafts here (same as the Application answers section below), then confirm.</p>
+          {answers.filter((a) => a.status !== "submitted").map((a) => <Answer key={a.id} a={a} jobId={jobId} />)}
+        </>
       ) : null}
       {q.kind === "login" && url ? (
         <button type="button" className="btn" disabled={pending} onClick={() => start(async () => {
@@ -56,12 +68,12 @@ function Card({ q, jobId }: { q: QuestionView; jobId: number }) {
   );
 }
 
-export function RunPanel({ jobId, runs, questions }: { jobId: number; runs: RunView[]; questions: QuestionView[] }) {
+export function RunPanel({ jobId, runs, questions, answers }: { jobId: number; runs: RunView[]; questions: QuestionView[]; answers: AnswerView[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const live = runs.filter((r) => LIVE.has(r.state));
-  const active = (k: RunView["kind"]) => live.find((r) => r.kind === k);
+  const active = (k: RunKind) => live.find((r) => r.kind === k);
   const watching = live.some((r) => r.state === "queued" || r.state === "running");
 
   useEffect(() => {
@@ -71,7 +83,18 @@ export function RunPanel({ jobId, runs, questions }: { jobId: number; runs: RunV
   }, [watching, router]);
 
   const [staged, setStaged] = useState(false);
-  const go = (kind: "apply" | "research", useOpenTab = false) => start(async () => {
+  const [ticked, setTicked] = useState<RunKind[]>([]);
+  const toggle = (k: RunKind) => setTicked((t) => (t.includes(k) ? t.filter((x) => x !== k) : [...t, k]));
+  const runTicked = () => start(async () => {
+    setErr(null);
+    for (const kind of ticked) {
+      const r = await requestRunAction({ jobId, kind });
+      if (!r.ok) { setErr(r.error); return; }
+    }
+    setTicked([]);
+    router.refresh();
+  });
+  const go = (kind: "apply", useOpenTab = false) => start(async () => {
     setErr(null);
     const r = await requestRunAction({ jobId, kind, useOpenTab });
     if (!r.ok) setErr(r.error);
@@ -103,10 +126,16 @@ export function RunPanel({ jobId, runs, questions }: { jobId: number; runs: RunV
             {active("apply") ? "Applying with Claude…" : "Apply with Claude"}
           </button>
         )}
-        <button type="button" className="btn" disabled={pending || !!active("research")} onClick={() => go("research")}
-                title="Sourced deep research on this role">
-          {active("research") ? "Researching…" : "Research this role"}
-        </button>
+        <fieldset className="rn-research" disabled={pending}>
+          <legend>Research</legend>
+          {RESEARCH.map((o) => (
+            <label key={o.kind} title={o.hint}>
+              <input type="checkbox" checked={ticked.includes(o.kind) && !active(o.kind)} disabled={!!active(o.kind)} onChange={() => toggle(o.kind)} />
+              {o.label}
+            </label>
+          ))}
+          <button type="button" className="btn" disabled={!ticked.some((k) => !active(k))} onClick={runTicked}>Run ticked</button>
+        </fieldset>
         {err ? <span className="tmsg" data-err="1" role="status">{err}</span> : null}
       </div>
 
@@ -123,7 +152,7 @@ export function RunPanel({ jobId, runs, questions }: { jobId: number; runs: RunV
 
       {live.map((r) => (
         <div key={r.id} className="rn-run" data-state={r.state}>
-          <span className="rn-chip">{r.kind === "apply" ? "Apply" : "Research"} · {LABEL[r.state]}</span>
+          <span className="rn-chip">{KIND_LABEL[r.kind]} · {LABEL[r.state]}</span>
           {r.state === "queued" || r.state === "running" ? (
             <span className="rn-load" role="progressbar" aria-label={r.state === "queued" ? "Waiting for its turn" : "Working"} />
           ) : null}
@@ -152,7 +181,7 @@ export function RunPanel({ jobId, runs, questions }: { jobId: number; runs: RunV
       {questions.length ? (
         <div className="rn-cards">
           <h4>Needs you <span className="cnt">{questions.length}</span></h4>
-          {questions.map((q) => <Card key={q.id} q={q} jobId={jobId} />)}
+          {questions.map((q) => <Card key={q.id} q={q} jobId={jobId} answers={answers} />)}
         </div>
       ) : null}
     </section>

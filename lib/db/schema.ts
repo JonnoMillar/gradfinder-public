@@ -202,7 +202,7 @@ export const roleEvaluations = sqliteTable("role_evaluations", {
   oneLine: text("one_line").notNull(),
   dayToDay: text("day_to_day").notNull(),
   scores: text("scores", { mode: "json" }).$type<EvalScores>().notNull(),
-  reasons: text("reasons", { mode: "json" }).$type<Record<keyof EvalScores, string>>().notNull(),
+  reasons: text("reasons", { mode: "json" }).$type<Partial<Record<keyof EvalScores, string>>>().notNull(),
   stretch: text("stretch"),
   dealbreakers: text("dealbreakers", { mode: "json" }).$type<{ kind: string; evidence: string }[]>().notNull().default([]),
   salaryFromPosting: text("salary_from_posting"),
@@ -217,6 +217,9 @@ export interface EvalScores {
   workFit: number; chance: number; companyType: number; careerPath: number; sector: number;
   /** null = no pay information: scored as neutral, never as a penalty */
   pay: number | null;
+  /** Rubric v3 (2026-11-22): how far AI is used and encouraged in the day-to-day work. Absent (older rows) or null
+   *  (no evidence either way) = neutral 3, never a penalty. */
+  aiDay?: number | null;
 }
 
 /**
@@ -274,7 +277,9 @@ export const applications = sqliteTable("applications", {
   updatedAt: text("updated_at").notNull().default(now),
 });
 
-export const RUN_KINDS = ["apply", "research"] as const;
+/** apply drives a browser; the rest are research-only `claude -p` runs: research = deep research, values = employer values, prep = HireVue prep (docs/automation/prep-role.md). */
+export const RUN_KINDS = ["apply", "research", "values", "prep"] as const;
+export const NO_BROWSER_KINDS = ["research", "values", "prep"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 /** queued → running → (needs_you → queued …) → ready → done. failed/cancelled are terminal. */
 export const RUN_STATES = ["queued", "running", "needs_you", "ready", "done", "failed", "cancelled"] as const;

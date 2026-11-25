@@ -103,3 +103,19 @@ describe("run browser wiring", () => {
     }
   });
 });
+
+describe("tick-box research runs", () => {
+  const files = { dir: "d", promptFile: "d/prompt.md", mcpFile: null, guardFile: "d/guard.js", agentsFile: null };
+  it("values and prep runs are browserless Sonnet runs that may call npm run prep, with their own turn caps", async () => {
+    const { prepPrompt } = await import("@/lib/runs/launch");
+    for (const [kind, turns] of [["values", "30"], ["prep", "60"]] as const) {
+      const r = { ...run, kind } as RunRow;
+      const a = claudeArgs(r, files);
+      expect(a[a.indexOf("--model") + 1]).toBe("sonnet");
+      expect(a[a.indexOf("--max-turns") + 1]).toBe(turns);
+      expect(a).toContain("Bash(npm run prep:*)");
+      expect(a).not.toContain("--mcp-config");
+      expect(prepPrompt(r)).toContain(`npm run prep -- import ${r.jobId}`);
+    }
+  });
+});

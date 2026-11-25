@@ -13,8 +13,8 @@ import { daysUntil, fmtDate } from "@/lib/ui/format";
 import { levelFor, whenLabel } from "@/lib/tracker/attention";
 import { defaultStep } from "@/lib/tracker/steps";
 
-export function NextStep({ jobId, text, due, status, appliedAt = null }: {
-  jobId: number; text: string | null; due: string | null; status: string; appliedAt?: string | null;
+export function NextStep({ jobId, text, due, status }: {
+  jobId: number; text: string | null; due: string | null; status: string;
 }) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
@@ -53,7 +53,7 @@ export function NextStep({ jobId, text, due, status, appliedAt = null }: {
   }
 
   if (!text) {
-    const def = cleared ? null : defaultStep(status, appliedAt);
+    const def = cleared ? null : defaultStep(status);
     return (
       <div className="ns" data-auto={def ? "1" : undefined}>
         {cleared ? (

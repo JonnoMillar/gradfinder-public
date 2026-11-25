@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { defaultStep } from "@/lib/tracker/steps";
 import { getDb, getSqlite, schema } from "@/lib/db/client";
 import { SPORT_COMPANIES } from "@/config/criteria";
-import { weekGoal, type WeekGoal } from "@/lib/tracker/goals";
+import { mondayOf, weekGoal, type WeekGoal } from "@/lib/tracker/goals";
 import type {
   ApplicationRequirements, Eligibility, ExtractionMeta, JobKind, RoleEvaluation, RoleResearch, WorkMode,
 } from "@/lib/db/schema";
@@ -713,8 +713,8 @@ export interface DoNext {
 
 /**
  * The Roles page's "Do next" list (2026-09-29): every live application with what to do next and when, soonest first.
- * Roles sent and waiting (applied, tests done) only show once there is something to do: his own step, or the chase
- * date coming due. `skipId` = the Up next pick, which heads the list on its own row.
+ * Roles sent and waiting (applied, tests done) only show once there is something to do: his own step, or a
+ * recruiter ask coming due. `skipId` = the Up next pick, which heads the list on its own row.
  */
 export function doNext(skipId: number | null = null): DoNext {
   const db = getSqlite();
@@ -735,12 +735,12 @@ export function doNext(skipId: number | null = null): DoNext {
     const status = String(r.status);
     // his own step first, then what the recruiter asked for, then the stage default
     const own = (r.next_action as string) ?? (r.email_step as string) ?? null;
-    const def = defaultStep(status, (r.applied_at as string) ?? null);
+    const def = defaultStep(status);
     const step = own ?? def?.text;
     if (!step || Number(r.id) === skipId) return [];
     const due = ((r.next_action as string) ? (r.next_action_due as string) : null) ?? (r.email_due as string) ?? (own ? null : def?.due) ?? null;
     const days = daysTo(due) ?? (PRE.has(status) ? daysTo((r.deadline as string) ?? null) : null);
-    // sent and waiting: nothing to do until the chase date is within a week (or he set a step himself)
+    // sent and waiting: nothing to do until a due date is within a week (or he set a step himself)
     if (!own && ["applied", "tests_done", "hirevue_done", "interview_done"].includes(status) && (days === null || days > 7)) return [];
     return [{
       jobId: Number(r.id), company: String(r.company), title: String(r.title), logoUrl: (r.logo_url as string) ?? null,
@@ -783,6 +783,42 @@ export function lastChance(skipId: number | null = null): CloseRole[] {
       jobId: Number(r.id), company: String(r.company), logoUrl: (r.logo_url as string) ?? null, domain: (r.domain as string) ?? null,
       days: Math.round((Date.parse(String(r.deadline)) - today) / 86_400_000), n: Number(r.n),
     }));
+}
+
+export interface FilledItem {
+  jobId: number; company: string; title: string; logoUrl: string | null; domain: string | null;
+  kind: "send" | "tests" | "video"; at: string;
+}
+
+/**
+ * What has filled the week's rings so far, oldest first (the order the rings filled in): roles sent this week (applied_at) and roles whose online
+ * assessment or HireVue moved to done this week (activity_log). Same week and same counting as weekGoal().
+ */
+export function weekFilled(now = new Date()): FilledItem[] {
+  const db = getSqlite();
+  const from = mondayOf(now).getTime();
+  const to = from + 7 * 86_400_000;   // ponytail: ignores a DST hour at the week edge; weekGoal() does the same sums with date maths
+  const inWeek = (iso: string | null) => !!iso && new Date(iso).getTime() >= from && new Date(iso).getTime() < to;
+  const SENT = ["applied", "tests", "tests_done", "hirevue", "hirevue_done", "interview", "interview_done", "offer", "rejected", "closed"];
+  const sel = `select j.id, j.title, c.name as company, c.logo_url, c.domain, `;
+  const frm = `from applications a join jobs j on j.id = a.job_id join companies c on c.id = j.company_id`;
+  const row = (r: Record<string, unknown>, kind: FilledItem["kind"], at: string): FilledItem => ({
+    jobId: Number(r.id), company: String(r.company), title: String(r.title), logoUrl: (r.logo_url as string) ?? null,
+    domain: (r.domain as string) ?? null, kind, at,
+  });
+  const sent = (db.prepare(`${sel}a.applied_at as at ${frm} where a.applied_at is not null and a.status in (${SENT.map(() => "?").join(",")})`)
+    .all(...SENT) as Record<string, unknown>[]).filter((r) => inWeek(r.at as string)).map((r) => row(r, "send", String(r.at)));
+  // one entry per role and kind (weekGoal counts distinct applications), at its first move inside the week
+  const seen = new Set<string>();
+  const done = (db.prepare(`${sel}l.to_status as to_status, l.at as at ${frm}
+    join activity_log l on l.application_id = a.id where l.to_status in ('tests_done', 'hirevue_done') order by l.at`)
+    .all() as Record<string, unknown>[]).filter((r) => {
+      const k = `${r.id}-${r.to_status}`;
+      if (!inWeek(r.at as string) || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    }).map((r) => row(r, r.to_status === "tests_done" ? "tests" : "video", String(r.at)));
+  return [...sent, ...done].sort((x, y) => x.at.localeCompare(y.at));
 }
 
 export interface PlanItem { jobId: number; company: string; title: string; logoUrl: string | null; domain: string | null; why: "finish" | "start"; days: number | null }

@@ -29,9 +29,8 @@ describe("defaultStep", () => {
     expect(defaultStep("applying")?.text).toBe("Submit the application");
     expect(defaultStep("tests")?.text).toBe("Complete the online test");
   });
-  it("dates the chase three weeks after applying", () => {
-    expect(defaultStep("applied", "2026-09-01T10:00:00Z")).toEqual({ text: "Chase if nothing heard", due: "2026-09-22", auto: true });
-    expect(defaultStep("applied", null)?.due).toBeNull();
+  it("suggests nothing once applied (no chase step)", () => {
+    expect(defaultStep("applied")).toBeNull();
   });
   it("has nothing for finished roles", () => {
     for (const s of ["closed", "rejected", "dismissed", "discovered"]) expect(defaultStep(s)).toBeNull();

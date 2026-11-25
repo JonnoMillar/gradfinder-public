@@ -30,6 +30,7 @@ import {
   ScoreBars, Snippets, SourcesDrawer, Timeline, type KeyFact, type TimelineItem,
 } from "@/components/RoleVisuals";
 import { listAnswers } from "@/lib/apply/answers";
+import { isLetter } from "@/lib/apply/letter";
 import { hasPrep } from "@/lib/prep";
 import {
   IconBriefcase, IconBuilding, IconChart, IconHeart, IconChevron, IconClock, IconExternal, IconFolder, IconMode, IconNews,
@@ -47,7 +48,7 @@ export const dynamic = "force-dynamic";
 
 const find = (fs: ReturnType<typeof factsFor>, field: string) => fs.find((f) => f.field === field);
 const SCORE_LABEL: Record<keyof typeof WEIGHTS, string> = {
-  workFit: "Work fit", chance: "Realistic chance", companyType: "Company type", careerPath: "Career path", sector: "Sector", pay: "Pay",
+  workFit: "Work fit", chance: "Realistic chance", companyType: "Company type", careerPath: "Career path", sector: "Sector", pay: "Pay", aiDay: "AI day to day",
 };
 const DEALBREAKER_LABEL: Record<string, string> = { hours: "Hours", outside_london: "Outside London", old_fashioned: "Old-fashioned" };
 const TOC: [string, string, string][] = [
@@ -82,7 +83,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const glance = companyGlance(job.companyId);
   const activity = job.applicationId ? activityFor(job.applicationId) : [];
   const emails = job.applicationId ? listEmailUpdates().filter((e) => e.applicationId === job.applicationId) : [];
-  const answers = job.applicationId ? listAnswers(job.applicationId) : [];
+  // the cover letter first, then the form's questions in the order they were drafted
+  const answers = (job.applicationId ? listAnswers(job.applicationId) : [])
+    .sort((a, b) => Number(isLetter(b.question)) - Number(isLetter(a.question)));
+  const letter = answers.find((a) => isLetter(a.question));
   const runs = latestRuns(job.id);
   const ev = getEvaluation(job.id);
   const research = researchFor(job.id, job.companyId);
@@ -183,7 +187,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     if (ai) snippets.unshift({ label: "AI use", fact: { ...ai, value: job.aiForwardRationale } });
   }
 
-  const evRows = ev ? (Object.keys(WEIGHTS) as (keyof typeof WEIGHTS)[]).map((k) => ({ label: SCORE_LABEL[k], score: ev.scores[k] ?? null, reason: ev.reasons[k], weight: k === "chance" ? `discounts the rest ×${chanceMultiplier(ev.scores.chance)}` : WEIGHTS[k] })) : [];
+  const evRows = ev ? (Object.keys(WEIGHTS) as (keyof typeof WEIGHTS)[]).map((k) => ({ label: SCORE_LABEL[k], score: ev.scores[k] ?? null, reason: ev.reasons[k] ?? "Not graded yet (older rubric): counts as neutral.", weight: k === "chance" ? `discounts the rest ×${chanceMultiplier(ev.scores.chance)}` : WEIGHTS[k] })) : [];
 
   return (
     <PageSlide>
@@ -226,16 +230,17 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         </div>
         {job.status && !["discovered", "closed", "rejected", "dismissed"].includes(job.status) ? (
           <div className="rp-next">
-            <NextStep jobId={job.id} text={job.nextAction} due={job.nextActionDue} status={job.status} appliedAt={job.appliedAt ?? null} />
+            <NextStep jobId={job.id} text={job.nextAction} due={job.nextActionDue} status={job.status} />
           </div>
         ) : null}
         {hasPrep(job.id) ? (
           <Link className="rp-prep" href={`/prep/${job.id}`} transitionTypes={["nav-forward"]}>
-            <b>Open the prep hub</b><span>Values, tests, HireVue practice</span><IconChevron />
+            <b>Open the prep hub</b><span>Values, HireVue practice</span><IconChevron />
           </Link>
         ) : null}
         <RunPanel
           jobId={job.id}
+          answers={answers}
           runs={runs.map((r) => ({ id: r.id, kind: r.kind, state: r.state, note: r.note, error: r.error, formUrl: r.formUrl, costUsd: runUsage(r.id).costUsd }))}
           questions={runs.filter((r) => r.state === "needs_you").flatMap((r) => openQuestions(r.id))
             .map((q) => ({ id: q.id, runId: q.runId, kind: q.kind, prompt: q.prompt, options: q.options, standing: q.standing }))}
@@ -436,9 +441,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <h2 className="rs-h"><span className="rs-ic" aria-hidden><IconFolder /></span>Application kit</h2>
         <div className="kit">
           <div className="kit-i"><span>CV</span><b className="nf">Base CV only</b></div>
-          <div className="kit-i"><span>Cover letter</span><b className="nf">Not drafted</b></div>
-          <div className="kit-i"><span>Answers</span>{answers.length
-            ? <b>{answers.filter((a) => a.status !== "draft").length} approved · {answers.filter((a) => a.status === "draft").length} draft</b>
+          <div className="kit-i"><span>Cover letter</span>{letter
+            ? <b>{letter.status === "draft" ? "Draft, to approve" : letter.status === "approved" ? "Approved" : "Submitted"}</b>
+            : <b className="nf">Not drafted</b>}</div>
+          <div className="kit-i"><span>Answers</span>{answers.some((a) => !isLetter(a.question))
+            ? <b>{answers.filter((a) => !isLetter(a.question) && a.status !== "draft").length} approved · {answers.filter((a) => !isLetter(a.question) && a.status === "draft").length} draft</b>
             : <b className="nf">None yet</b>}</div>
         </div>
         {answers.length ? <AnswersPanel jobId={job.id} answers={answers} /> : null}

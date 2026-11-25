@@ -22,6 +22,15 @@ const list = (dir: string) => { try { return fs.readdirSync(dir); } catch { retu
 const clean = (s: string) => s.replace(/\\([[\]*_`])/g, "$1").replace(/`/g, "");
 const today = (now = new Date()) => now.toISOString().slice(0, 10);
 
+/** Jonno's LinkedIn / GitHub / portfolio from facts.yaml, for the copy buttons on /kit. Missing key or file (demo) → omitted. */
+export function profileLinks(): { label: string; url: string }[] {
+  const facts = read(path.join(PROFILE(), "facts.yaml")) ?? "";
+  return ([["LinkedIn", "linkedin"], ["GitHub", "github"], ["Portfolio", "portfolio"]] as const).flatMap(([label, key]) => {
+    const url = facts.match(new RegExp(`^\\s+${key}:\\s*(https?://\\S+)`, "m"))?.[1];
+    return url ? [{ label, url }] : [];
+  });
+}
+
 /** Page objects in a PDF. Word's exports write one `/Type /Page` per page (`/Pages` is the tree, excluded). */
 export function pdfPages(buf: Buffer): number {
   return (buf.toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length;

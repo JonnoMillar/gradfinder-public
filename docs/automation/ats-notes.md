@@ -83,3 +83,18 @@ The user's facts live in the gitignored `profile/` store (see `profile/README.md
   Honor and Awards, Language Skills, Self Introduction, SNS each start collapsed behind a `+ Add` link.
 - Dropdowns are `ud__select` widgets (formily ids, `#formily-item-…`): the ref-based click times out at 5 s; click the
   `.ud__select__selector` inside the item id instead.
+
+## SmartRecruiters (`jobs.smartrecruiters.com/oneclick-ui/…`) — run 36, PA Consulting, 2026-11-23; read-only probe, nothing filled
+- **The "Preliminary questions" page IS the whole application form** (screening step: radios, typeahead dropdowns, text,
+  textareas, consent checkboxes, a privacy-notice line, then Back / Submit). Run 36 reported "no form fields" and asked
+  Jonno to press Submit; the form was on screen the whole time.
+- **Everything is web components in open shadow roots** (`spl-radio`, `spl-*`). `document.querySelectorAll`,
+  `body.innerText` and a plain `browser_evaluate` see 0 controls; the kit's `deepAll` (tal-kit.js) and
+  `browser_snapshot` do. Probe with the snapshot, not `innerText`.
+- Controls have **no `name`**, only generated ids (`question_<uuid>`, `spl-form-element_N`); the kit keys on name, else id.
+  Radios are `spl-radio` elements (not `<input>`), so `dump()` does not list them, and typeahead comboboxes need a real
+  click-and-pick: `text()` will not drive them. Labels from `dump()` are often just `*`. No SmartRecruiters fill
+  adapter exists yet; fill radios/comboboxes through snapshot refs.
+- **Submit "does nothing" while required fields are empty**; the validation errors render inside shadow roots, so they look
+  like "no error shown". Fill every required field first. Unverified whether this Submit is the application's final one: treat it as final and leave it to Jonno.
+- The window can report `visibilityState: hidden` when it is behind others; the page still renders.

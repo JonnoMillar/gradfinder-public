@@ -5,6 +5,7 @@
  *   npm run track -- find "<company>"      that company's jobs in the DB, to pass a jobId (JSON)
  *   npm run track -- record <file.json>    record emails: a JSON array of EmailUpdateInput (lib/tracker/email.ts)
  *   npm run track -- draft <file.json>     add drafted answers: a JSON array of DraftInput (lib/apply/answers.ts)
+ *   npm run track -- letter <jobId> <file> load a tailored letter (cover-letters/*.md) as that role's "Cover letter" draft
  *   npm run track -- answers <appId>       the APPROVED answers for a form, as JSON (the form-filler reads this)
  *   npm run track -- submitted <appId>     after the form is submitted: approved answers → submitted
  *   npm run track -- start <jobId>         an application run began: → applying (forward only)
@@ -13,6 +14,8 @@
  * `record` takes a file, not an argument, so subjects with quotes and pipes survive Windows shells.
  */
 import fs from "node:fs";
+import path from "node:path";
+import { LETTER_QUESTION, letterBody } from "../lib/apply/letter";
 import { getSqlite } from "../lib/db/client";
 import { automationStatus, recordEmailUpdate, trackerContext } from "../lib/tracker/email";
 import { listAnswers, markSubmitted, upsertDraft } from "../lib/apply/answers";
@@ -51,6 +54,16 @@ async function main() {
     }
     return;
   }
+  if (cmd === "letter") {
+    const jobId = Number(arg), file = process.argv[4];
+    if (!Number.isInteger(jobId) || jobId <= 0 || !file) throw new Error("usage: track letter <jobId> <file.md>");
+    const app = getSqlite().prepare("select id from applications where job_id = ?").get(jobId) as { id: number } | undefined;
+    if (!app) throw new Error(`Job ${jobId} has no application yet: press a stage button on its role page first`);
+    return console.log(JSON.stringify(upsertDraft({
+      applicationId: app.id, question: LETTER_QUESTION, text: letterBody(fs.readFileSync(file, "utf8")),
+      sources: [`cover-letters/${path.basename(file)}`],
+    })));
+  }
   if (cmd === "start" || cmd === "applied") {
     const id = Number(arg);
     if (!Number.isInteger(id) || id <= 0) throw new Error(`usage: track ${cmd} <jobId>`);
@@ -63,6 +76,6 @@ async function main() {
     if (cmd === "submitted") return console.log(`${markSubmitted(id)} approved answers marked submitted`);
     return console.log(JSON.stringify(listAnswers(id, "approved").map((a) => ({ question: a.question, text: a.text })), null, 2));
   }
-  throw new Error("usage: track context | find <company> | record <file.json> | draft <file.json> | answers <appId> | submitted <appId>");
+  throw new Error("usage: track context | find <company> | record <file.json> | draft <file.json> | letter <jobId> <file.md> | answers <appId> | submitted <appId>");
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

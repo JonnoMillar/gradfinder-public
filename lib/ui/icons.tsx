@@ -56,7 +56,13 @@ export const IconVisa = (p: P) => (
 export const IconExternal = (p: P) => (
   <Svg {...p}><path d="M6.5 3H3.4A1.4 1.4 0 0 0 2 4.4v8.2A1.4 1.4 0 0 0 3.4 14h8.2a1.4 1.4 0 0 0 1.4-1.4V9.5" /><path d="M9.5 2H14v4.5M14 2 7.6 8.4" /></Svg>
 );
-export const IconWarn = (p: P) => (
+export const IconCopy = (p: P) => (
+  <Svg {...p}><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.3" /><path d="M10.5 3.6V3a1.3 1.3 0 0 0-1.3-1.3H3.8A1.3 1.3 0 0 0 2.5 3v6.4a1.3 1.3 0 0 0 1.3 1.3h.7" /></Svg>
+);
+export const IconCheck = (p: P) => (
+  <Svg {...p}><path d="m3 8.5 3.2 3.2L13 4.5" /></Svg>
+);
+export const IconWarn =(p: P) => (
   <Svg {...p}><path d="M7 2.4 1.6 12a1.1 1.1 0 0 0 1 1.7h10.8a1.1 1.1 0 0 0 1-1.7L9 2.4a1.1 1.1 0 0 0-2 0" /><path d="M8 6.3v3M8 11.4h.01" /></Svg>
 );
 export const IconChevron = (p: P) => (

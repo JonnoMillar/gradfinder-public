@@ -14,7 +14,7 @@ export interface AnswerView {
 
 const words = (s: string) => (s.trim().match(/\S+/g) ?? []).length;
 
-function Answer({ a, jobId }: { a: AnswerView; jobId: number }) {
+export function Answer({ a, jobId }: { a: AnswerView; jobId: number }) {
   const [text, setText] = useState(a.text);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ text: string; err: boolean } | null>(null);

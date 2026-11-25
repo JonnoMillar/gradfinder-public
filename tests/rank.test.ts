@@ -9,7 +9,7 @@ import { SECTOR_WEIGHTS } from "@/config/criteria";
 
 const today = new Date("2026-09-20T12:00:00Z");
 const base = { sector: null, aiForward: null, deadline: null, eligibility: null, kind: "unknown" as const };
-const scores = (s: number, pay: number | null = s) => ({ workFit: s, chance: s, companyType: s, careerPath: s, sector: s, pay });
+const scores = (s: number, pay: number | null = s) => ({ workFit: s, chance: s, companyType: s, careerPath: s, sector: s, pay, aiDay: s });
 const evaluated = (s: number, extra: Partial<{ pay: number | null; dealbreakers: { kind: string }[] }> = {}) =>
   ({ scores: scores(s, extra.pay === undefined ? s : extra.pay), dealbreakers: extra.dealbreakers ?? [] });
 
@@ -18,11 +18,21 @@ describe("scoreJob — evaluated by Claude", () => {
     expect(scoreJob({ ...base, evaluation: evaluated(5) }, today).score).toBe(100);
     expect(scoreJob({ ...base, evaluation: evaluated(1) }, today).score).toBe(0);
   });
-  it("weights the four fit parts 44/19/25/12; chance carries no points of its own (rubric v3)", () => {
-    expect(evaluationPoints({ workFit: 5, chance: 1, companyType: 1, careerPath: 1, sector: 1, pay: 1 }).workFit).toBe(44);
-    expect(evaluationPoints({ workFit: 1, chance: 1, companyType: 1, careerPath: 5, sector: 1, pay: 1 }).careerPath).toBe(25);
+  it("weights the five fit parts 40/20/20/12/8; chance carries no points of its own (rubric v3)", () => {
+    expect(evaluationPoints({ workFit: 5, chance: 1, companyType: 1, careerPath: 1, sector: 1, pay: 1 }).workFit).toBe(40);
+    expect(evaluationPoints({ workFit: 1, chance: 1, companyType: 1, careerPath: 5, sector: 1, pay: 1 }).careerPath).toBe(20);
+    expect(evaluationPoints({ workFit: 1, chance: 1, companyType: 1, careerPath: 1, sector: 1, pay: 1, aiDay: 5 }).aiDay).toBe(20);
     expect(evaluationPoints({ workFit: 1, chance: 5, companyType: 1, careerPath: 1, sector: 1, pay: 1 }).chance).toBe(0);
-    expect(evaluationPoints(scores(3)).companyType).toBe(9.5);
+    expect(evaluationPoints(scores(3)).companyType).toBe(6);
+  });
+  it("AI day to day: a role graded before the part existed (or with no evidence) counts as a neutral 3, never a penalty", () => {
+    const { aiDay: _omit, ...old } = scores(3);
+    const noAi = scoreJob({ ...base, evaluation: { scores: old, dealbreakers: [] } }, today);
+    expect(noAi.breakdown.ai_day).toBe(10);
+    expect(noAi.score).toBe(scoreJob({ ...base, evaluation: evaluated(3) }, today).score);
+    const at = (aiDay: number) => scoreJob({ ...base, evaluation: { scores: { ...scores(3), aiDay }, dealbreakers: [] } }, today).breakdown.ai_day;
+    expect(at(5)).toBe(20);
+    expect(at(1)).toBe(0);
   });
   it("chance multiplies the fit: a perfect role scores 100 / 85 / 40 at chance 5 / 3 / 1, with a negative chance line", () => {
     const at = (chance: number) => scoreJob({ ...base, evaluation: { scores: { ...scores(5), chance }, dealbreakers: [] } }, today);

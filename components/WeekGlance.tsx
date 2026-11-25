@@ -1,8 +1,8 @@
 /**
  * The right half of the Roles page hero, beside Do this first + Up next (Jonno 2026-09-29, rings labelled 2026-10-02):
  *  1. The week: Apple-style rings, one per kind of task, each with a legend line saying what it counts and how far it
- *     is ("0 / 6 applications sent", "1 / 3 online tests done"), so a ring never has to be guessed. Clicking it opens
- *     the week panel. HireVues and interviews join when they have a stage of their own.
+ *     is ("0 / 6 applications sent", "1 / 3 online tests done"), so a ring never has to be guessed. Clicking it grows
+ *     the card downwards with the roles behind the rings (or the suggested ones). HireVues and interviews join when they have a stage of their own.
  *  2. In progress: every tracked role with a step waiting on him ("Fill out the application", "Complete the online
  *     test", his own step, or what a recruiter email asked for), with when that step is due on the right. Company only:
  *     the role is on the tile it links to.
@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { Logo } from "./primitives";
 import { WeekRings } from "./WeekRings";
-import type { CloseRole, DoItem, DoNext } from "@/lib/queries";
+import type { CloseRole, DoItem, DoNext, FilledItem, PlanItem } from "@/lib/queries";
 import type { WeekGoal } from "@/lib/tracker/goals";
 
 /** rows per list: the column has to sit beside the square Up next card; the rest are on the Applications page */
@@ -58,8 +58,10 @@ function Closing({ r }: { r: CloseRole }) {
   );
 }
 
-export function WeekGlance({ g, todo, closing, skipJob = null, news = null }: {
+export function WeekGlance({ g, todo, closing, filled, plan, skipJob = null, news = null }: {
   g: WeekGoal; todo: DoNext; closing: CloseRole[];
+  /** roles behind the rings this week, and the suggested ones shown while there are none */
+  filled: FilledItem[]; plan: PlanItem[];
   /** the role Do this first already shows, so it isn't listed twice */
   skipJob?: number | null;
   /** the platinum cube (MovedCube) when the Gmail sync moved a role: it sits at the end of the In progress heading */
@@ -69,7 +71,7 @@ export function WeekGlance({ g, todo, closing, skipJob = null, news = null }: {
 
   return (
     <div className="nx">
-      <WeekRings g={g} />
+      <WeekRings g={g} filled={filled} plan={plan} />
 
       {steps.length || news ? (
         <section className="nx-sec" aria-labelledby="nx-fin">

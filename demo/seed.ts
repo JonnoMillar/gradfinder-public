@@ -70,8 +70,8 @@ export async function seedDemo(log: (s: string) => void = console.log) {
     saveEvaluation({
       jobId: e.id, gradRole: e.grad ?? "yes", gradRoleReason: "An entry-level role for 2027 graduates.",
       family: b.family, oneLine: b.one_line, dayToDay: b.day_to_day,
-      scores: Object.fromEntries(keys.map((k, i) => [k, e.s[i]])),
-      reasons: Object.fromEntries(keys.map((k, i) => [k, e.r[i]])),
+      scores: { ...Object.fromEntries(keys.map((k, i) => [k, e.s[i]])), aiDay: 3 },
+      reasons: { ...Object.fromEntries(keys.map((k, i) => [k, e.r[i]])), aiDay: "No evidence either way in this demo: neutral." },
       stretch: e.stretch ?? null, dealbreakers: [], salaryFromPosting: b.salary_from_posting ?? null,
       confidence: b.confidence ?? "medium",
     }, "claude-opus-5-5 (demo: Alex Morgan)");

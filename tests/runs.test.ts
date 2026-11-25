@@ -94,6 +94,19 @@ describe("housekeeping", () => {
     expect(R.reap(new Date(at(60))).done).toBe(1);
     expect(R.activeRun(jobA, "apply")).toBeNull();
   });
+  it("a run waiting on Jonno is cancelled once the application went out without it", () => {
+    const db = getSqlite();
+    const company = (db.prepare("select id from companies where slug = 'acme'").get() as { id: number }).id;
+    const jobH = Number(db.prepare("insert into jobs (company_id, title, dedupe_key) values (?, 'Associate', 'hand-applied')").run(company).lastInsertRowid);
+    const r = R.requestRun(jobH, "apply", at(70));
+    R.claimNext(at(71), ["apply"]);
+    R.ask(r.runId, [{ kind: "fact", prompt: "Anything else?" }], at(72));
+    expect(R.needsYou().some((w) => w.run.id === r.runId)).toBe(true);
+    db.prepare("update applications set status='applied' where job_id = ?").run(jobH);
+    R.reap(new Date(at(73)));
+    expect(R.getRun(r.runId)).toMatchObject({ state: "cancelled", note: "Applied without this run" });
+    expect(R.needsYou().some((w) => w.run.id === r.runId)).toBe(false);
+  });
   it("a running run with no heartbeat for 10 minutes fails; a live one is left alone", () => {
     const research = R.claimNext(at(100))!;
     expect(research.kind).toBe("research");

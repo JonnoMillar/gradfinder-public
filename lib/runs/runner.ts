@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { browserWanted, CAP_MS, claimNext, fail, getRun, heartbeat, reap, readyApplyRun, type RunRow } from "./runs";
 import { claudeArgs, prepareRun } from "./launch";
+import { NO_BROWSER_KINDS } from "../db/schema";
 import { browserAlive, closeBrowser, ensureBrowser, releaseGuard } from "./browser";
 
 const log = (m: string) => console.log(`[runner] ${new Date().toISOString()} ${m}`);
@@ -116,7 +117,7 @@ export function startRunner(opts: { driver?: string; pollMs?: number } = {}): ()
       if (child || starting) return;
       void tidyBrowser();
       // While a filled form waits in the window, another apply run would drive that same window: research only.
-      const run = claimNext(undefined, readyApplyRun() ? ["research"] : undefined);
+      const run = claimNext(undefined, readyApplyRun() ? NO_BROWSER_KINDS : undefined);
       if (run) void launch(run);
     } catch (e) {
       console.error("[runner]", e instanceof Error ? e.message : e);

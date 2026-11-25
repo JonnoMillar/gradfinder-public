@@ -158,10 +158,11 @@ export const reqWord = (s: ReqState) => (s === "yes" ? "Required" : s === "no" ?
 /** rank.ts applies these in this order; the factfile shows them as a ledger that sums to rank_score. */
 export const RANK_LABELS: Record<string, string> = {
   // v2: Claude's evaluation (lib/evaluate), max 100
-  work_fit: "Work fit (of 44)",
-  company_type: "Company type (of 19)",
-  career_path: "Career path (of 25)",
-  sector: "Sector (of 12)",
+  work_fit: "Work fit (of 40)",
+  ai_day: "AI day to day (of 20)",
+  company_type: "Company type (of 12)",
+  career_path: "Career path (of 20)",
+  sector: "Sector (of 8)",
   chance: "Realistic chance (discount)",
   sport_tech: "Sport and tech together",
   dealbreaker: "Dealbreaker",

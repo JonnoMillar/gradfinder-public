@@ -201,7 +201,7 @@ function RoleRow({ a, mail }: { a: ApplicationRow; mail?: EmailUpdateRow }) {
         {FINISHED.has(a.status) ? (
           a.dismissedReason ? <p className="role-note">{a.dismissedReason}</p> : null
         ) : (
-          <NextStep jobId={a.jobId} text={a.nextAction} due={a.nextActionDue} status={a.status} appliedAt={a.appliedAt} />
+          <NextStep jobId={a.jobId} text={a.nextAction} due={a.nextActionDue} status={a.status} />
         )}
         <StageTrack jobId={a.jobId} status={a.status} company={a.company} wantedSent={a.wantedSent} />
         {mail ? (

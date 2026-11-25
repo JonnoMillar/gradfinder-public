@@ -16,7 +16,7 @@ import { PROFILE } from "@/lib/kit";
 
 const Kind = z.enum(["sky", "reported", "technique"]);
 const Fact = z.object({ kind: Kind, text: z.string(), url: z.string().url().optional() });
-const Block = z.object({ facts: z.array(Fact), approach: z.array(z.string()), checklist: z.array(z.string()) });
+export type Fact = z.infer<typeof Fact>;
 
 export const Question = z.object({
   q: z.string(),
@@ -28,32 +28,64 @@ export const Question = z.object({
   evidence: z.string(),
   value: z.string().optional(),
   gap: z.string().optional(),
+  /** shown under "Expect these first"; when no card is flagged the deck falls back to the first three */
+  opener: z.boolean().optional(),
 });
 export type Question = z.infer<typeof Question>;
 
+/**
+ * Every section is optional: a tab shows only when its section has content (Jonno 2026-11-24: "just values and/or
+ * HireVue prep", the numerical and behavioural test tabs were cut). Old files still carry `behavioural` / `reasoning`;
+ * zod drops unknown keys, so they parse and are ignored.
+ */
+const Value = z.object({
+  name: z.string(), says: z.string(), meaning: z.string().default(""),
+  evidence: z.array(z.string()).default([]), wording: z.array(z.string()).default([]),
+});
 export const PrepFile = z.object({
   jobId: z.number(),
   updated: z.string(),
-  headline: z.string(),
+  headline: z.string().default(""),
   start: z.object({
     steps: z.array(z.object({ title: z.string(), when: z.string(), note: z.string() })),
-    rules: z.array(z.string()),
-    unknowns: z.array(z.string()),
-  }),
-  valuesIntro: z.string(),
-  values: z.array(z.object({
-    name: z.string(), says: z.string(), meaning: z.string(), evidence: z.array(z.string()), wording: z.array(z.string()),
-  })),
-  programmeSkills: z.array(z.string()),
-  behavioural: Block,
-  reasoning: Block,
+    rules: z.array(z.string()).default([]),
+    unknowns: z.array(z.string()).default([]),
+  }).optional(),
+  valuesIntro: z.string().default(""),
+  values: z.array(Value).default([]),
+  /** optional quick check shown above the HireVue deck: pass `need` of the questions to be cleared (Jonno 2026-11-23) */
+  gate: z.object({
+    need: z.number(),
+    questions: z.array(z.object({ q: z.string(), options: z.array(z.string()), answer: z.number() })),
+  }).optional(),
+  programmeSkills: z.array(z.string()).default([]),
   hirevue: z.object({
-    facts: z.array(Fact), setup: z.array(z.string()), method: z.array(z.string()), pitfalls: z.array(z.string()),
-    questions: z.array(Question),
-  }),
-  sources: z.array(z.object({ label: z.string(), url: z.string().url().nullable() })),
+    facts: z.array(Fact).default([]), setup: z.array(z.string()).default([]), method: z.array(z.string()).default([]),
+    pitfalls: z.array(z.string()).default([]), questions: z.array(Question).default([]),
+  }).optional(),
+  sources: z.array(z.object({ label: z.string(), url: z.string().url().nullable() })).default([]),
 });
 export type PrepFile = z.infer<typeof PrepFile>;
+
+/** Sections a research run may fill; `savePrepSections` replaces only the ones it is given. */
+export const PREP_SECTIONS = ["headline", "start", "valuesIntro", "values", "programmeSkills", "hirevue", "sources"] as const;
+
+/**
+ * Merge `patch` into `profile/prep/<jobId>.json` (created if missing) and validate the result. Only keys in
+ * PREP_SECTIONS are taken, so a run cannot touch `gate` or the id. Returns the sections written.
+ */
+export function savePrepSections(jobId: number, patch: Record<string, unknown>, today = new Date().toISOString().slice(0, 10)) {
+  const file = path.join(dir(), `${jobId}.json`);
+  let current: Record<string, unknown> = {};
+  try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* new file */ }
+  const taken = PREP_SECTIONS.filter((k) => k in patch);
+  const merged = { ...current, ...Object.fromEntries(taken.map((k) => [k, patch[k]])), jobId, updated: today };
+  const parsed = PrepFile.safeParse(merged);
+  if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  fs.mkdirSync(dir(), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(merged, null, 2));
+  return taken;
+}
 
 const dir = () => path.join(PROFILE(), "prep");
 

@@ -248,10 +248,15 @@ export function reap(now = new Date()): { failed: number; done: number } {
       failed++;
     }
   }
+  const went = "(select id from applications where status in ('applied','tests','tests_done','hirevue','hirevue_done','interview','interview_done','offer','rejected'))";
   const done = db.prepare(`
     update agent_runs set state='done', finished_at=?, note='Submitted'
-    where state = 'ready' and kind = 'apply' and application_id in
-      (select id from applications where status in ('applied','tests','tests_done','hirevue','hirevue_done','interview','interview_done','offer','rejected'))`).run(now.toISOString()).changes;
+    where state = 'ready' and kind = 'apply' and application_id in ${went}`).run(now.toISOString()).changes;
+  // The application went out without this run (Jonno applied by hand, or Gmail saw it): a run still waiting on him or
+  // queued is stale, so stop it instead of leaving it flagged in "Needs you". A running one is left to finish or fail.
+  db.prepare(`
+    update agent_runs set state='cancelled', finished_at=?, note='Applied without this run'
+    where state in ('queued','needs_you') and kind = 'apply' and application_id in ${went}`).run(now.toISOString());
   // A ready form's window is closed after WINDOW_MS (the runner closes the browser); the run says so and stops.
   for (const r of db.prepare("select id, heartbeat_at, created_at from agent_runs where state = 'ready' and kind = 'apply'").all() as { id: number; heartbeat_at: string | null; created_at: string }[]) {
     if (now.getTime() - new Date(r.heartbeat_at ?? r.created_at).getTime() > WINDOW_MS) {

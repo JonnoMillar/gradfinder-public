@@ -3,13 +3,8 @@
   "configurations": [
     {
       "name": "gradfinder",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev"
-      ],
-      "port": 3000,
-      "autoPort": true
+      "url": "http://127.0.0.1:4747",
+      "port": 4747
     },
     {
       "name": "gradfinder-demo",
@@ -20,6 +15,13 @@
       ],
       "port": 3100,
       "autoPort": true
+    },
+    {
+      "name": "gradfinder-fable",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", ".claude/worktrees/agent-a43683b2dfafd80de", "run", "dev", "--", "-p", "3300"],
+      "env": { "RUNNER_DRIVER": "off" },
+      "port": 3300
     },
     {
       "name": "gradfinder-hosted-demo",

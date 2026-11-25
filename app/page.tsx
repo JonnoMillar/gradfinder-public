@@ -23,7 +23,7 @@ import { PageSlide } from "@/components/PageSlide";
 import { daysUntil } from "@/lib/ui/format";
 import {
   DEFAULT_FILTERS, currentWeekGoal, failingSources, listApplications, listEmailUpdates, listFacets, lastChance,
-  listJobs, doNext, suggestNext, unseenMoves,
+  listJobs, doNext, suggestNext, unseenMoves, weekFilled, weekPlan,
   type JobListRow, type ListFilters, type SortKey,
 } from "@/lib/queries";
 
@@ -172,7 +172,7 @@ export default async function Home({ searchParams }: {
             <SuggestCard pick={pick} skip={skip}
               skipHref={(ids) => withParam(sp, "skip", ids.length ? ids.join(",") : null)} />
           </div>
-          <WeekGlance g={week} todo={todo} closing={closing} skipJob={due[0]?.jobId ?? finish?.jobId ?? null}
+          <WeekGlance g={week} todo={todo} closing={closing} filled={weekFilled()} plan={weekPlan(week.target - week.sent)} skipJob={due[0]?.jobId ?? finish?.jobId ?? null}
             news={moved.length ? <MovedCube moves={moved} /> : null} />
         </div>
 

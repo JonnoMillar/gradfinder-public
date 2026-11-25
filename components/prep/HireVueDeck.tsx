@@ -10,13 +10,20 @@ import type { Question } from "@/lib/prep";
 
 type Phase = "plan" | "answer" | "done";
 const PLAN = [60, 120];
-const ANSWER = [90, 120];
+const ANSWER = [60, 90, 120];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, "0")}`;
 const STATUS: Record<Question["status"], { glyph: string; label: string }> = {
   ready: { glyph: "●", label: "Ready" },
   partial: { glyph: "◐", label: "One gap for you" },
   gap: { glyph: "○", label: "No story yet" },
 };
+
+/** [heading, from, to): leading cards flagged `opener` (else the first three) are the openers; the rest are story questions. */
+function groupsFor(qs: Question[]): [string, number, number][] {
+  const n = qs.findIndex((q) => !q.opener);
+  const k = n === 0 ? 3 : n === -1 ? qs.length : n;
+  return [["Expect these first", 0, k], ["Story and competency questions", k, 99]];
+}
 
 function Seg({ label, opts, value, onChange }: { label: string; opts: number[]; value: number; onChange: (n: number) => void }) {
   return (
@@ -31,7 +38,7 @@ function Seg({ label, opts, value, onChange }: { label: string; opts: number[]; 
 
 export function HireVueDeck({ questions }: { questions: Question[] }) {
   const [plan, setPlan] = useState(PLAN[0]);
-  const [answer, setAnswer] = useState(ANSWER[0]);
+  const [answer, setAnswer] = useState(ANSWER[1]);
   const [run, setRun] = useState<{ i: number; phase: Phase; left: number } | null>(null);
   const [open, setOpen] = useState<Set<number>>(new Set());
   const end = useRef(0);
@@ -59,20 +66,23 @@ export function HireVueDeck({ questions }: { questions: Question[] }) {
         <Seg label="Answer" opts={ANSWER} value={answer} onChange={setAnswer} />
         <p>Real limits are on the HireVue intro screen. Practise at 1:30 so any limit is fine.</p>
       </div>
-      <ol className="pp-qs">
-        {questions.map((q, i) => {
+      {groupsFor(questions).map(([heading, from, to]) => (
+      <section key={heading}>
+      <h3 className="pp-grp">{heading}</h3>
+      <ol className="pp-qs" start={from + 1}>
+        {questions.slice(from, to).map((q, k) => {
+          const i = from + k;
           const live = run?.i === i ? run : null;
           const shown = open.has(i);
           return (
-            <li key={q.q} className="pp-q" data-live={live ? live.phase : undefined}>
+            <li key={q.q} className="pp-q" data-s={q.status} data-live={live ? live.phase : undefined}>
               <div className="pp-q-top">
                 <span className="pp-q-n">{i + 1}</span>
                 <div className="pp-q-main">
                   <h3>{q.q}</h3>
                   <p className="pp-q-meta">
                     <span className="pp-st" data-s={q.status}><i aria-hidden="true">{STATUS[q.status].glyph}</i>{STATUS[q.status].label}</span>
-                    <span>{q.from}</span>
-                    {q.value ? <span>Value: {q.value}</span> : null}
+                    {q.value ? <span className="pp-val">{q.value}</span> : null}
                   </p>
                 </div>
                 <div className="pp-q-act">
@@ -103,14 +113,16 @@ export function HireVueDeck({ questions }: { questions: Question[] }) {
                       );
                     })}
                   </ol>
-                  <p className="pp-ev"><b>Evidence:</b> {q.evidence}</p>
-                  {q.gap ? <p className="pp-gap"><b>Gap, yours to fill:</b> {q.gap}</p> : null}
+                  {q.gap ? <p className="pp-gap"><b>One gap for you:</b> {q.gap}</p> : null}
+                  <p className="pp-ev">Evidence: {q.evidence} · Source: {q.from}</p>
                 </div>
               ) : null}
             </li>
           );
         })}
       </ol>
+      </section>
+      ))}
     </div>
   );
 }

@@ -59,10 +59,10 @@ export function scoreJob(j: RankInput, today = new Date()): { score: number; bre
 function evaluatedBreakdown(j: RankInput, e: NonNullable<RankInput["evaluation"]>): RankBreakdown {
   const p = evaluationPoints(e.scores);
   const b: RankBreakdown = {
-    work_fit: p.workFit, company_type: p.companyType, career_path: p.careerPath, sector: p.sector,
+    work_fit: p.workFit, ai_day: p.aiDay ?? 0, company_type: p.companyType, career_path: p.careerPath, sector: p.sector,
   };
-  // chance discounts the four fit parts (a negative line in the ledger); none at 5/5
-  const fit = p.workFit + p.companyType + p.careerPath + p.sector;
+  // chance discounts the five fit parts (a negative line in the ledger); none at 5/5
+  const fit = p.workFit + (p.aiDay ?? 0) + p.companyType + p.careerPath + p.sector;
   const discount = Math.round(fit * (chanceMultiplier(e.scores.chance) - 1) * 10) / 10;
   if (discount) b.chance = discount;
   if (j.sport && j.tech) b.sport_tech = SPORT_TECH_BONUS;

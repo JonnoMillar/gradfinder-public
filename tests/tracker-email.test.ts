@@ -12,7 +12,7 @@ process.env.DB_PATH = path.join(tmp, "test.db");
 
 const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
 const { getDb, getSqlite } = await import("@/lib/db/client");
-const { nextStatus, recordEmailUpdate } = await import("@/lib/tracker/email");
+const { nextStatus, doneStatus, recordEmailUpdate } = await import("@/lib/tracker/email");
 
 const db = () => getSqlite();
 let northQuant = 0, northTech = 0, edf = 0, untrackedJob = 0;
@@ -37,6 +37,17 @@ beforeAll(() => {
   edf = track(job(e, "Data & Technology Graduate 2027", "e1"), "interested");
   untrackedJob = job(e, "Commercial Graduate 2027", "e2");
   northTech = 0;
+});
+
+describe("doneStatus", () => {
+  it("ticks the stage whose task was done, and nothing else", () => {
+    expect(doneStatus("hirevue", "assessment_invite", "Complete the FTI pre-recorded video interview")).toBe("hirevue_done");
+    expect(doneStatus("tests", "assessment_invite", "Complete the SHL test")).toBe("tests_done");
+    expect(doneStatus("interview", "interview_invite", "Attend the interview")).toBe("interview_done");
+    expect(doneStatus("hirevue", "assessment_invite", "Complete the SHL test")).toBeNull();       // an old test reminder never moves a HireVue role
+    expect(doneStatus("tests", "assessment_invite", "Complete the HireVue")).toBeNull();          // stage not reached yet
+    expect(doneStatus("hirevue", "action_required", "Fill in the form")).toBeNull();
+  });
 });
 
 describe("nextStatus", () => {
@@ -123,10 +134,35 @@ describe("recordEmailUpdate", () => {
   it("a company with nothing tracked is stored unlinked, not guessed", () => {
     expect(recordEmailUpdate(email({ company: "Contoso", sender: "noreply@tal.net", kind: "received" }))).toMatchObject({ result: "recorded", applicationId: null });
   });
+  it("a receipt with no role at a company with exactly one kept role tracks that role; two kept roles stay unlinked", () => {
+    const solo = Number(db().prepare("insert into companies (slug, name) values ('solo','Solo')").run().lastInsertRowid);
+    const jid = job(solo, "Forward Deployed Engineer", "s1");
+    job(solo, "Account Executive", "s2");
+    db().prepare("update jobs set excluded_reason = 'excluded_function:sales' where dedupe_key = 's2'").run();
+    expect(recordEmailUpdate(email({ company: "Solo", kind: "received", role: null }))).toMatchObject({ statusTo: "applied" });
+    expect(db().prepare("select status from applications where job_id = ?").get(jid)).toEqual({ status: "applied" });
+    const duo = Number(db().prepare("insert into companies (slug, name) values ('duo','Duo')").run().lastInsertRowid);
+    job(duo, "Analyst", "d1"); job(duo, "Engineer", "d2");
+    expect(recordEmailUpdate(email({ company: "Duo", kind: "received", role: null }))).toMatchObject({ applicationId: null });
+    const trio = Number(db().prepare("insert into companies (slug, name) values ('trio','Trio')").run().lastInsertRowid);
+    job(trio, "Analyst", "t1");
+    expect(recordEmailUpdate(email({ company: "Trio", kind: "received", role: "Sales Director" }))).toMatchObject({ applicationId: null });
+  });
   it("a 'received' email naming a listed but untracked job starts tracking it as applied", () => {
     const r = recordEmailUpdate(email({ company: "EDF", jobId: untrackedJob, kind: "received" }));
     expect(r).toMatchObject({ result: "recorded", statusTo: "applied" });
     expect(db().prepare("select status, applied_at from applications where job_id = ?").get(untrackedJob)).toEqual({ status: "applied", applied_at: "2026-09-22T23:39:37Z" });
+  });
+  it("a receipt for a role Jonno already marked Sent is news once: arrives at Sent, no stage moved", () => {
+    const edfCo = (db().prepare("select id from companies where slug = 'edf'").get() as { id: number }).id;
+    const app = track(job(edfCo, "Operations Graduate 2027", "e-receipt"), "applied");
+    const seen = () => db().prepare("select status_from, status_applied from email_updates where application_id = ? and status_applied is not null").all(app);
+    recordEmailUpdate(email({ company: "EDF", applicationId: app, kind: "received" }));
+    expect(seen()).toEqual([{ status_from: null, status_applied: "applied" }]);
+    expect(statusOf(app)).toBe("applied");
+    expect(db().prepare("select count(*) n from activity_log where application_id = ?").get(app)).toEqual({ n: 0 });
+    recordEmailUpdate(email({ company: "EDF", applicationId: app, kind: "received" }));   // a second receipt adds nothing
+    expect(seen()).toHaveLength(1);
   });
   it("an application run moves a role to applying/applied, forward only, creating it on first touch", async () => {
     const { automationStatus } = await import("@/lib/tracker/email");

@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(npm run typecheck)",
+      "mcp__Claude_Browser__read_console_messages",
+      "mcp__Claude_Browser__find",
+      "mcp__Claude_Browser__read_page",
+      "mcp__Claude_Browser__get_page_text",
+      "mcp__Claude_Browser__read_network_requests",
+      "mcp__Claude_Browser__tabs_context",
+      "mcp__Claude_Browser__preview_list",
+      "mcp__Claude_Browser__preview_logs",
+      "mcp__ccd_session_mgmt__list_events",
+      "mcp__ccd_view__show_pane",
+      "mcp__plugin_playwright_playwright__browser_snapshot",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "mcp__playwright__browser_snapshot",
+      "mcp__a96e92fa-13e5-420f-b11d-c19c69ed8798__get_message",
+      "mcp__a96e92fa-13e5-420f-b11d-c19c69ed8798__search_threads"
+    ]
+  }
+}

@@ -19,6 +19,7 @@ import { reviewAnswer } from "@/lib/apply/answers";
 import { answerGap, setLetterApproved, unanswerGap } from "@/lib/kit";
 import { answer as answerRunQuestion, cancel as cancelRun, markStaged, requestRun } from "@/lib/runs/runs";
 import { DEMO, DEMO_READ_ONLY } from "@/lib/demo";
+import { doneStatus } from "@/lib/tracker/email";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -160,7 +161,34 @@ export async function setEmailActionDone(raw: { id: unknown; done: unknown }): P
     const r = getSqlite().prepare("update email_updates set action_done = ? where id = ?").run(parsed.data.done ? 1 : 0, parsed.data.id);
     if (r.changes === 0) return { ok: false, error: `No email update ${parsed.data.id}` };
     revalidatePath("/applications");
+    revalidatePath("/");
     return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Done on "Do this first": ticks the recruiter's ask AND moves the role on its stage line (HireVue → HireVue done), so
+ * Applications shows it without a second click. `moved` tells the client what to celebrate. Same write as StageTrack.
+ */
+export async function completeEmailAction(raw: { id: unknown }): Promise<ActionResult & { moved?: { jobId: number; company: string; from: string; to: string } }> {
+  if (DEMO) return DEMO_READ_ONLY;
+  const parsed = z.object({ id: z.coerce.number().int().positive() }).safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  try {
+    const row = getSqlite().prepare(`select e.kind, e.subject, e.action_text as text, a.job_id as jobId, a.status, c.name as company
+      from email_updates e left join applications a on a.id = e.application_id
+      left join jobs j on j.id = a.job_id left join companies c on c.id = j.company_id where e.id = ?`).get(parsed.data.id) as
+      { kind: string; subject: string; text: string | null; jobId: number | null; status: string | null; company: string | null } | undefined;
+    if (!row) return { ok: false, error: `No email update ${parsed.data.id}` };
+    const done = await setEmailActionDone({ id: parsed.data.id, done: true });
+    if (!done.ok) return done;
+    const to = row.jobId != null && row.status ? doneStatus(row.status, row.kind, `${row.subject} ${row.text ?? ""}`) : null;
+    if (!to || row.jobId == null) return { ok: true };
+    const moved = await setStatus({ jobId: row.jobId, status: to });
+    if (!moved.ok) return moved;
+    return { ok: true, moved: { jobId: row.jobId, company: row.company ?? "", from: row.status!, to } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

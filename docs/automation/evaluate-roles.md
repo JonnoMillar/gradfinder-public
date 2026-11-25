@@ -1,4 +1,4 @@
-# Evaluating roles (rubric v2)
+# Evaluating roles (rubric v3, 2026-11-22)
 
 Used by Claude (Sonnet subagents) to evaluate each kept role. Input: a batch file from `npm run evaluate -- export`.
 Output: a JSON array, imported with `npm run evaluate -- import`. First read `profile/evaluation-profile.md` (gitignored):
@@ -13,8 +13,8 @@ who the user is, and the **preferences** section you judge against.
   "family": "data_ai | tech_consulting | consulting | strategy | product | banking_markets | quant | software_engineering | finance | operations | sport | other",
   "oneLine": "<=160 chars: what the role is, in plain words",
   "dayToDay": "2-4 plain-English sentences: what the graduate would actually do each week. From the posting. No jargon, no hype.",
-  "scores": { "workFit": 1-5, "chance": 1-5, "companyType": 1-5, "careerPath": 1-5, "sector": 1-5, "pay": 1-5 or null },
-  "reasons": { "workFit": "...", "chance": "...", "companyType": "...", "careerPath": "...", "sector": "...", "pay": "..." },
+  "scores": { "workFit": 1-5, "aiDay": 1-5, "chance": 1-5, "companyType": 1-5, "careerPath": 1-5, "sector": 1-5, "pay": 1-5 or null },
+  "reasons": { "workFit": "...", "aiDay": "...", "chance": "...", "companyType": "...", "careerPath": "...", "sector": "...", "pay": "..." },
   "stretch": "what they usually want that the candidate lacks, or null",
   "dealbreakers": [{ "kind": "hours | outside_london | old_fashioned", "evidence": "..." }],
   "salaryFromPosting": "exact text from the posting, or null",
@@ -31,28 +31,51 @@ who the user is, and the **preferences** section you judge against.
 - **unsure**: the posting doesn't say enough. Keep it; say what's missing.
 Do not judge fit here; that's the scores. A great-fit role that needs 3 years' experience is still "no".
 
-## Scores (1–5). Anchors (rubric v2, Jonno 2026-11-04):
-- **workFit (44 of 100)**: 5 = business + AI/tech: building tools/automation, AI adoption, solutions / forward-deployed
-  roles (embedded with customers, building AI or data workflows), data & AI grad schemes, tech/AI consulting.
-  4 = business-facing data analysis (insight, dashboards, forecasting for decisions), product.
-  3 = numbers-first work (statistics, modelling, data science, econometrics) or a broad business/consulting programme
-  with some data. 2 = pure software engineering. 1 = maths-heavy quant research, investment banking M&A/pitch work,
-  client-relationship-first roles, pure operations. (Jonno: "I don't mind data but I'm not a numbers freak".)
+## Scores (1–5). Anchors (rubric v3, Jonno 2026-11-22; v2 2026-11-04):
+- **workFit (40 of 100)**: judge **what the graduate does all day, never the job title**. Jonno (2026-11-22, after
+  talking to a friend): he wants to drift away from roles whose job is turning large datasets into insights, and
+  "very far" from software engineering that is mostly fixing tickets. Building new things and automating are what
+  he wants.
+  5 = business + AI/tech: building tools/automation, AI adoption and deployment, solutions / forward-deployed
+  roles (embedded with customers, building AI workflows), GTM/business-operations engineering at AI companies,
+  tech/AI consulting, product work on AI. A "Data & AI" scheme is a 5 only if the posting's work is building or
+  deploying AI/automation; if it is mostly analytics and reporting, score it as data analysis (2).
+  4 = product (shaping/launching), strategy or operations roles that use AI tooling heavily to do the job, founders'
+  associate / chief-of-staff style roles at tech companies.
+  3 = a broad business/consulting programme with some data; numbers-first work (statistics, modelling, data science,
+  econometrics) is 2, not 3.
+  2 = **data/insight analysis**: data analyst, BI/reporting, FP&A analyst, demand/revenue analyst, "analyse large
+  datasets and present findings"; and software engineering that is building new products or AI features.
+  1 = **maintenance engineering**: support, bug-fixing, ticket queues, "run and maintain" engineering, legacy-system
+  upkeep; also maths-heavy quant research, investment banking M&A/pitch work, client-relationship-first roles,
+  pure operations. A role titled "Engineer"/"Developer" is NOT automatically 1 or 2: forward-deployed and applied-AI
+  engineering that ships new things for customers can be 4-5. Say in the reason which it is.
   **Innovation counts as 5** (Jonno 2026-11-05: "entrepreneurship and building new things, coming up with new products
   and ideas"): emerging tech (piloting new tech such as gen AI inside a business), new-product work (shaping, prototyping
   and launching products), venture building (starting new businesses). Judge it from what the graduate actually does,
   never from the word "innovation" in the advert. Not "transformation" (programme/process change at a big firm) and
   not non-tech product development (e.g. food ranges).
-- **chance (multiplier, not points; 2026-11-09)**: scales the other four parts' total ×0.4/0.65/0.85/0.95/1 for 1–5,
+- **chance (multiplier, not points; 2026-11-09)**: scales the other five parts' total ×0.4/0.65/0.85/0.95/1 for 1–5,
   so score it honestly and harshly: a 1 caps the role at 40/100. Realistic odds given profile/evaluation-profile.md. 5 = the candidate meets every requirement and the bar is
   normal for a Russell Group 2:1 with a strong placement. 3 = competitive but plausible (e.g. top-tier brand). 1 = needs
   a maths/CS/engineering degree, a first, strong coding interviews, or a Palantir/Jane-Street-level bar.
-- **companyType (19)**: 5 = modern scale-up / tech or AI company known for strong people and modern tools.
+- **aiDay (20)** (new in v3; Jonno: "has to be AI friendly/encouraging" if the company isn't an AI company or the title
+  doesn't say AI): how far the graduate would use AI tools day to day to do the work, and be encouraged to. **Only
+  score what the posting or well-known public facts show; no evidence is a 3 with the reason "no evidence", never
+  lower** (the pay lesson: silence is not a penalty).
+  5 = AI is the product or the job's core method (AI company; title with AI; building/deploying AI; posting names
+  AI tools, agents, automation or "AI-first" as how the team works, or a public AI-first policy).
+  4 = AI named as part of the work or the company has a clear, public AI-adoption push (internal AI platform,
+  emerging-tech team, AI training for staff). 3 = no evidence either way.
+  2 = AI mentioned only as something the business sells or governs, not how the role works.
+  1 = evidence AI use is restricted or discouraged for this work. Cite it. Do not confuse an application-stage ban
+  ("do not use AI in the assessment") with day-to-day policy: that is not evidence.
+- **companyType (12)**: 5 = modern scale-up / tech or AI company known for strong people and modern tools.
   4 = large, well-run structured employer (Big 4, Sky, big bank tech scheme). 3 = a company you don't know (say so),
   or middling. 1 = slow, legacy, old-fashioned. Use general knowledge honestly.
-- **careerPath (25)**: 5 = clearly builds deep AI/data skills or startup-relevant experience with good exits, or a
+- **careerPath (20)**: 5 = clearly builds deep AI/data skills or startup-relevant experience with good exits, or a
   business role that puts him close to AI. 3 = solid generic grad path. 1 = narrow or dead-end.
-- **sector (12)**: 5 = sport (esp. football) or tech/AI company. 4 = fintech (Zopa, Lendable, Stripe, Monzo).
+- **sector (8)**: 5 = sport (esp. football) or tech/AI company. 4 = fintech (Zopa, Lendable, Stripe, Monzo).
   3 = neutral (consulting across industries, banks, energy, retail). 1 = a sector the candidate would likely find dull
   and that isn't tech (e.g. insurance back office).
 - **pay (shown, not scored)**: only if the posting states pay. London grad benchmarks: 5 ≥ £50k, 4 = £40–50k,

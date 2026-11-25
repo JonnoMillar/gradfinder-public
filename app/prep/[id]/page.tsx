@@ -1,32 +1,38 @@
 /**
  * `/prep/[id]` — one role's assessment prep hub (Jonno 2026-11-04: "see that I have a HireVue and not have to leave
  * Gradfinder ... still be adequately prepared"). Tabs are URL state (`?tab=`), so back works and no JS is needed to
- * read. Content comes from `profile/prep/<id>.json` (lib/prep.ts): Sky's own words and published write-ups, labelled
- * third-party reports, and his confirmed stories. Interactive parts are two client components: the HireVue practice
- * deck (timer) and the maths drill. Styles: `.pp-*` in globals.css. Nothing here writes.
+ * read. Content comes from `profile/prep/<id>.json` (lib/prep.ts): the employer's own words and published write-ups,
+ * labelled third-party reports, and his confirmed stories. Every section is optional; a tab shows only with content
+ * (no numerical/behavioural-test tabs since 2026-11-24). Interactive part: the HireVue practice deck (timer).
+ * Styles: `.pp-*` in globals.css. Nothing here writes.
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageSlide } from "@/components/PageSlide";
 import { Logo } from "@/components/primitives";
 import { HireVueDeck } from "@/components/prep/HireVueDeck";
-import { MathDrill } from "@/components/prep/MathDrill";
+import { PrepGate } from "@/components/prep/PrepGate";
 import { IconExternal } from "@/lib/ui/icons";
 import { APPLICATION_STATUS_LABEL, daysUntil, fmtDate } from "@/lib/ui/format";
-import { prepFor, type PrepFile } from "@/lib/prep";
+import { prepFor, type Fact, type PrepFile } from "@/lib/prep";
 
 export const dynamic = "force-dynamic";
 
+/** A tab shows only when its section has content: a values-only role gets Values, not five empty tabs. */
 const TABS = [
-  ["start", "Start here"], ["values", "Values"], ["behavioural", "Behavioural test"],
-  ["reasoning", "Reasoning test"], ["hirevue", "HireVue"], ["sources", "Sources"],
+  ["start", "Start here", (p: PrepFile) => !!p.start],
+  ["values", "Values", (p: PrepFile) => p.values.length > 0],
+  ["hirevue", "HireVue", (p: PrepFile) => !!p.hirevue],
+  ["sources", "Sources", (p: PrepFile) => p.sources.length > 0],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
 /** How a fact is sourced, in words and in the tag's shape (solid, dashed, plain): never colour alone. */
-const KIND = { sky: "Sky says", reported: "Third party, not Sky", technique: "General technique" } as const;
+const kindLabel = (company: string) =>
+  ({ sky: `${company} says`, reported: `Third party, not ${company}`, technique: "General technique" }) as const;
 
-function Facts({ facts }: { facts: PrepFile["behavioural"]["facts"] }) {
+function Facts({ facts, company }: { facts: Fact[]; company: string }) {
+  const KIND = kindLabel(company);
   return (
     <ul className="pp-facts">
       {facts.map((f) => (
@@ -41,8 +47,14 @@ function Facts({ facts }: { facts: PrepFile["behavioural"]["facts"] }) {
 }
 
 const List = ({ items }: { items: string[] }) => <ul className="pp-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>;
-const Checks = ({ items }: { items: string[] }) => (
-  <ul className="pp-checks">{items.map((t) => <li key={t}><i aria-hidden="true" />{t}</li>)}</ul>
+/** First three items, the rest behind a "more" toggle: keeps a long list from burying the page. */
+const Capped = ({ items, n = 3 }: { items: string[]; n?: number }) => (
+  <>
+    <List items={items.slice(0, n)} />
+    {items.length > n ? (
+      <details className="pp-more"><summary>{items.length - n} more</summary><List items={items.slice(n)} /></details>
+    ) : null}
+  </>
 );
 const Sec = ({ h, children }: { h: string; children: React.ReactNode }) => (
   <section className="pp-sec"><h2>{h}</h2>{children}</section>
@@ -61,7 +73,8 @@ export default async function PrepPage({ params, searchParams }: {
   }
   const { prep, role } = found;
   const sp = await searchParams;
-  const tab: Tab = TABS.some(([k]) => k === sp.tab) ? (sp.tab as Tab) : "start";
+  const shown = TABS.filter(([, , has]) => has(prep));
+  const tab: Tab | null = shown.find(([k]) => k === sp.tab)?.[0] ?? shown[0]?.[0] ?? null;
   const d = daysUntil(role.due);
 
   return (
@@ -89,14 +102,14 @@ export default async function PrepPage({ params, searchParams }: {
         </header>
 
         <nav className="pp-tabs" aria-label="Prep sections">
-          {TABS.map(([k, label]) => (
+          {shown.map(([k, label]) => (
             <Link key={k} href={`/prep/${jobId}?tab=${k}`} replace scroll={false} aria-current={tab === k ? "page" : undefined}>{label}</Link>
           ))}
         </nav>
 
-        {tab === "start" ? (
+        {tab === "start" && prep.start ? (
           <>
-            <p className="pp-lede">{prep.headline}</p>
+            {prep.headline ? <p className="pp-lede">{prep.headline}</p> : null}
             <Sec h="In this order">
               <ol className="pp-steps">
                 {prep.start.steps.map((s) => (
@@ -104,56 +117,47 @@ export default async function PrepPage({ params, searchParams }: {
                 ))}
               </ol>
             </Sec>
-            <Sec h="Ground rules"><List items={prep.start.rules} /></Sec>
-            <Sec h="Not known yet"><List items={prep.start.unknowns} /></Sec>
+            {prep.start.rules.length ? <Sec h="Ground rules"><List items={prep.start.rules} /></Sec> : null}
+            {prep.start.unknowns.length ? <Sec h="Not known yet"><List items={prep.start.unknowns} /></Sec> : null}
           </>
         ) : null}
 
         {tab === "values" ? (
           <>
-            <p className="pp-lede">{prep.valuesIntro}</p>
+            {prep.valuesIntro ? <p className="pp-lede">{prep.valuesIntro}</p> : null}
             <div className="pp-values">
               {prep.values.map((v) => (
                 <article key={v.name} className="pp-value">
                   <h2>{v.name}</h2>
                   <blockquote>{v.says}</blockquote>
-                  <p className="pp-mean">{v.meaning}</p>
-                  <h3>Your evidence</h3>
-                  <List items={v.evidence} />
-                  <p className="pp-words"><b>Words to echo:</b> {v.wording.join(" · ")}</p>
+                  {v.meaning ? <p className="pp-mean">{v.meaning}</p> : null}
+                  {v.evidence.length ? <><h3>Your evidence</h3><List items={v.evidence} /></> : null}
+                  {v.wording.length ? <p className="pp-words"><b>Words to echo:</b> {v.wording.join(" · ")}</p> : null}
                 </article>
               ))}
             </div>
-            <Sec h="What this programme asks for"><List items={prep.programmeSkills} /></Sec>
+            {prep.programmeSkills.length ? <Sec h="What this programme asks for"><List items={prep.programmeSkills} /></Sec> : null}
           </>
         ) : null}
 
-        {tab === "behavioural" ? (
+        {tab === "hirevue" && prep.hirevue ? (
           <>
-            <Sec h="What it is"><Facts facts={prep.behavioural.facts} /></Sec>
-            <Sec h="How to play it"><List items={prep.behavioural.approach} /></Sec>
-            <Sec h="Before you start"><Checks items={prep.behavioural.checklist} /></Sec>
-          </>
-        ) : null}
-
-        {tab === "reasoning" ? (
-          <>
-            <Sec h="What it is"><Facts facts={prep.reasoning.facts} /></Sec>
-            <Sec h="How to play it"><List items={prep.reasoning.approach} /></Sec>
-            <Sec h="Warm-up drill"><MathDrill /></Sec>
-            <Sec h="Before you start"><Checks items={prep.reasoning.checklist} /></Sec>
-          </>
-        ) : null}
-
-        {tab === "hirevue" ? (
-          <>
-            <Sec h="What it is"><Facts facts={prep.hirevue.facts} /></Sec>
-            <div className="pp-cols">
-              <Sec h="Set up"><List items={prep.hirevue.setup} /></Sec>
-              <Sec h="Your method"><List items={prep.hirevue.method} /></Sec>
+            {prep.gate ? <PrepGate jobId={jobId} gate={prep.gate} /> : null}
+            <div className="pp-trio">
+              <section className="pp-card"><h2>Set up</h2><Capped items={prep.hirevue.setup} /></section>
+              <section className="pp-card"><h2>Your method</h2><Capped items={prep.hirevue.method} /></section>
+              <section className="pp-card" data-t="warn"><h2>Watch out for</h2><Capped items={prep.hirevue.pitfalls} /></section>
             </div>
-            <Sec h="Fix these from your WTW practice"><List items={prep.hirevue.pitfalls} /></Sec>
             <Sec h="Practise: likely questions"><HireVueDeck questions={prep.hirevue.questions} /></Sec>
+            <Sec h="What we know about the interview">
+              <Facts facts={prep.hirevue.facts.slice(0, 3)} company={role.company} />
+              {prep.hirevue.facts.length > 3 ? (
+                <details className="pp-more">
+                  <summary>{prep.hirevue.facts.length - 3} more facts</summary>
+                  <Facts facts={prep.hirevue.facts.slice(3)} company={role.company} />
+                </details>
+              ) : null}
+            </Sec>
           </>
         ) : null}
 
@@ -164,7 +168,7 @@ export default async function PrepPage({ params, searchParams }: {
                 <li key={s.label}>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.label}</a> : s.label}</li>
               ))}
             </ul>
-            <p className="pp-note">Updated {fmtDate(prep.updated)}. Tags say who said it: Sky, a third party, or general technique. Stories come from your store and are labelled in /kit. Missing something? Ask a Claude session to update <code>profile/prep/{jobId}.json</code>.</p>
+            <p className="pp-note">Updated {fmtDate(prep.updated)}. Tags say who said it: {role.company}, a third party, or general technique. Stories come from your store and are labelled in /kit. Missing something? Ask a Claude session to update <code>profile/prep/{jobId}.json</code>.</p>
           </Sec>
         ) : null}
       </main>

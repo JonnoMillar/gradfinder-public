@@ -143,19 +143,16 @@ function Grave({ b, x0, y0 }: { b: Buried; x0: number; y0: number }) {
  * point of the floor straight under the stage, oldest at the back (NW), newest at the front (SE).
  */
 function Row({ x, graves }: { x: number; graves: Buried[] }) {
-  const shown = graves.slice(0, PER_ROW);
-  const extra = graves.length - shown.length;
   // grave n's back corner on the ground, relative to the point under the stage: u along the row, v back by VC so the
-  // holes' middle line runs through that point
+  // holes' middle line runs through that point. The first PER_ROW are centred under the stage; any more carry on SE.
+  const mid = (Math.min(graves.length, PER_ROW) - 1) / 2;
   const at = (n: number) => {
-    const u = (n - (shown.length - 1) / 2) * PITCH - SW / 2;
+    const u = (n - mid) * PITCH - SW / 2;
     return { x0: x + u + VC, y0: FLOOR_Y + (u - VC) * T30 };
   };
-  const end = at(shown.length);
   return (
     <g className="gy-row">
-      {shown.map((b, n) => <Grave key={b.app.id} b={b} {...at(n)} />)}
-      {extra > 0 ? <text x={r1(end.x0 - VC + 4)} y={r1(end.y0 + VC * T30 + 4)} className="gy-more">+{extra}</text> : null}
+      {graves.map((b, n) => <Grave key={b.app.id} b={b} {...at(n)} />)}
     </g>
   );
 }

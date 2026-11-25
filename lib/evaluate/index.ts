@@ -3,8 +3,8 @@
  * providers"). A Claude session (Sonnet subagents, in batches) reads each posting against Jonno's preferences and the
  * rubric in docs/automation/evaluate-roles.md, and writes a JSON file; `npm run evaluate -- import` validates it here.
  *
- * Scoring (RUBRIC_VERSION 2 scores, v3 maths 2026-11-09; v2 from the 2026-11-04 ranking Q&A, v1 2026-09-24):
- *   work fit 44 · company type 19 · career path 25 · sector 12  → 0–100, then × chance multiplier (below)
+ * Scoring (RUBRIC_VERSION 3 2026-11-22; chance-multiplier maths 2026-11-09; v2 from the 2026-11-04 ranking Q&A, v1 2026-09-24):
+ *   work fit 40 · AI day to day 20 · career path 20 · company type 12 · sector 8  → 0–100, then × chance multiplier (below)
  * Each part is 1–5 and maps linearly to 0–weight. Pay is still judged and shown but weighs 0: only ~1 in 5 postings
  * state a salary, so scoring it made two roles on the same salary differ by up to 5 points (Jonno: drop it).
  * A dealbreaker (heavy hours, mostly outside London, old-fashioned employer) subtracts 50 so the role sinks, visibly.
@@ -14,10 +14,16 @@ import { z } from "zod";
 import { getDb, schema } from "@/lib/db/client";
 import type { EvalScores } from "@/lib/db/schema";
 
-export const RUBRIC_VERSION = 2;
+export const RUBRIC_VERSION = 3;
 
+/**
+ * Rubric v3 (2026-11-22, Jonno after talking to a friend about what grad roles do all day): analysing datasets into
+ * insights and maintenance-style engineering (fixing tickets) move down; building, automating and putting AI to work
+ * move up; and a new part, aiDay, scores how far AI is used and encouraged in the day-to-day work ("has to be AI
+ * friendly/encouraging", weight ~20 chosen by him). It takes points from the four old parts. Absent/null = neutral 3.
+ */
 export const WEIGHTS: Record<keyof EvalScores, number> = {
-  workFit: 44, chance: 0, companyType: 19, careerPath: 25, sector: 12, pay: 0,
+  workFit: 40, chance: 0, companyType: 12, careerPath: 20, sector: 8, pay: 0, aiDay: 20,
 };
 /**
  * Rubric v3 (2026-11-09, Jonno: Sierra's £150k Strategist role, needing founder experience and a CS degree, ranked 80).
@@ -52,8 +58,8 @@ export const EvaluationInput = z.object({
   family: z.enum(FAMILIES),
   oneLine: z.string().trim().min(3).max(160),
   dayToDay: z.string().trim().min(20).max(900),
-  scores: z.object({ workFit: score, chance: score, companyType: score, careerPath: score, sector: score, pay: score.nullable() }),
-  reasons: z.object({ workFit: line, chance: line, companyType: line, careerPath: line, sector: line, pay: line }),
+  scores: z.object({ workFit: score, chance: score, companyType: score, careerPath: score, sector: score, pay: score.nullable(), aiDay: score }),
+  reasons: z.object({ workFit: line, chance: line, companyType: line, careerPath: line, sector: line, pay: line, aiDay: line }),
   stretch: z.string().trim().max(300).nullable(),
   dealbreakers: z.array(z.object({ kind: z.enum(DEALBREAKER_KINDS), evidence: line })).max(3),
   salaryFromPosting: z.string().trim().max(200).nullable(),

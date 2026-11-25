@@ -20,11 +20,13 @@ const COLOR: Record<RingKey, string> = { send: "var(--mint)", tests: "var(--ring
 
 const frac = (v: number, t: number) => (t <= 0 ? 0 : Math.min(1, v / t));
 
-export function Rings({ rings, size = 120, from, className, burst = true }: {
+export function Rings({ rings, size = 120, from, className, burst = true, quick = false }: {
   rings: RingSpec[]; size?: number;
   /** replay from these values on mount (the numbers last seen in this browser) */
   from?: Partial<Record<RingKey, number>> | null;
   className?: string; burst?: boolean;
+  /** short sweeps with no stagger: for rings that follow something step by step (the week card's bullets) */
+  quick?: boolean;
 }) {
   const arcs = useRef<Record<string, SVGCircleElement | null>>({});
   const box = useRef<HTMLSpanElement>(null);
@@ -47,7 +49,9 @@ export function Rings({ rings, size = 120, from, className, burst = true }: {
       if (a === b || reducedMotion()) return;
       el.animate(
         [{ strokeDashoffset: 1 - a, opacity: a > 0 ? 1 : 0.001 }, { strokeDashoffset: 1 - b, opacity: 1 }],
-        { duration: 1100 + Math.abs(b - a) * 500, easing: EASE_OUT, delay: i * 90 },
+        quick
+          ? { duration: 280 + Math.abs(b - a) * 120, easing: EASE_OUT }
+          : { duration: 1100 + Math.abs(b - a) * 500, easing: EASE_OUT, delay: i * 90 },
       );
       if (burst && !replay && a < 1 && b >= 1 && box.current) sparks(box.current, COLOR[r.key]);
     });

@@ -64,6 +64,19 @@ export function nextStatus(current: string, kind: EmailKind, text = ""): Applica
   return (STAGE[target] ?? -1) > (STAGE[current] ?? -1) ? target : null;
 }
 
+/**
+ * The status to tick to when Jonno marks an email's ask done, or null to leave the stage alone. Only the matching todo
+ * stage ticks (a test ask on `tests`, a video on `hirevue`, an interview ask on `interview`), so ticking an old reminder
+ * never moves a role that has already gone further. Pure — tested directly.
+ */
+export function doneStatus(current: string, kind: string, text = ""): ApplicationStatus | null {
+  if (kind === "assessment_invite") {
+    if (VIDEO.test(text)) return current === "hirevue" ? "hirevue_done" : null;
+    return current === "tests" ? "tests_done" : null;
+  }
+  return kind === "interview_invite" && current === "interview" ? "interview_done" : null;
+}
+
 /** The stage an email's ask belongs to (a test, a video interview, an interview), or null when it can't be told. */
 function askStage(kind: string, text: string): number | null {
   if (kind === "assessment_invite") return VIDEO.test(text) ? STAGE.hirevue : STAGE.tests;
@@ -143,6 +156,18 @@ function match(db: ReturnType<typeof getSqlite>, u: EmailUpdate): { applicationI
     if (scored[0].n > 0 && scored[0].n > (scored[1]?.n ?? 0) && !otherTrack(scored[0].c)) return { applicationId: scored[0].c.applicationId, jobId: scored[0].c.jobId, by: "company + role words" };
     return { applicationId: null, jobId: null, by: `ambiguous: ${tracked.length} tracked roles at ${u.company}` };
   }
+  // Nothing tracked, no role named (Greenhouse/Ashby receipts say only "Thanks for applying to X!"): if the company has
+  // exactly ONE kept role, that is the one he applied for (fonio, Resonance 2026-11-23). A named role must still share a word.
+  const listed = (db.prepare(`
+    select j.id as jobId, j.title, c.slug from jobs j join companies c on c.id = j.company_id
+    where j.is_active = 1 and j.excluded_reason is null`).all() as { jobId: number; title: string; slug: string }[])
+    .filter((c) => c.slug === want || c.slug.startsWith(`${want}-`) || want.startsWith(`${c.slug}-`));
+  if (listed.length === 1) {
+    const role = words(u.role);
+    if (role.size === 0 || [...words(listed[0].title)].some((w) => role.has(w))) {
+      return { applicationId: null, jobId: listed[0].jobId, by: "company (only kept role)" };
+    }
+  }
   return { applicationId: null, jobId: null, by: `no tracked role at ${u.company}` };
 }
 
@@ -176,6 +201,11 @@ export function recordEmailUpdate(raw: unknown, now = new Date().toISOString()):
                     where id = ?`).run(to, now, to, u.receivedAt, app.id);
         db.prepare("insert into activity_log (application_id, from_status, to_status, note, at) values (?,?,?,?,?)")
           .run(app.id, app.status, to, `Gmail: ${u.subject} (${u.receivedAt.slice(0, 10)})`, now);
+      } else if (u.kind === "received" && app.status === "applied"
+          && !db.prepare("select 1 from email_updates where application_id = ? and status_applied is not null").get(app.id)) {
+        // Jonno marked it Sent himself, so no stage moves, but the employer's receipt is still news: record "arrived at
+        // Sent" (from nothing) so the cube waits on Applications and the replay brings it in. First receipt only.
+        statusTo = app.status;
       }
     }
 

@@ -6,10 +6,11 @@
 import { PageSlide } from "@/components/PageSlide";
 import { KitCards } from "@/components/kit/KitCards";
 import { KitDocs } from "@/components/kit/KitDocs";
+import { KitLinks } from "@/components/kit/KitLinks";
 import { KitTodo } from "@/components/kit/KitTodo";
 import { fmtDate, fmtDateTime } from "@/lib/ui/format";
 import { IconChevron, IconQuestions } from "@/lib/ui/icons";
-import { answerBank, baseLetter, cvFiles, inbox, interviewCards, openGaps, type KitAnswer } from "@/lib/kit";
+import { answerBank, baseLetter, cvFiles, inbox, interviewCards, openGaps, profileLinks, type KitAnswer } from "@/lib/kit";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export default function KitPage() {
         <header className="kx-head">
           <h1>Application kit</h1>
           <p className="kx-sum">What Claude works from when it applies for you, and what only you can answer.</p>
+          <KitLinks links={profileLinks()} />
         </header>
 
         <div className="kx-hero">

@@ -45,7 +45,9 @@ STEPS
    `{"gmailMessageId","threadId","viewUrl" (the message viewUrl),"receivedAt" (ISO from date),"sender","subject",
    "kind": received | assessment_invite | interview_invite | offer | rejection | action_required | other,
    "summary": one factual line (<=200 chars), no speculation,
-   "company": employer name, "role": role title as written in the email,
+   "company": employer name, "role": role title as written in the email (Ashby/Greenhouse receipts have a generic subject
+   "Thanks for applying to X!": the role is in the BODY, so open the thread with get_thread and read it; never leave role
+   null when the body names one),
    "applicationId": ONLY if certain which tracked application it is (company AND role match), else omit,
    "jobId": if the role is not tracked, run npm run -s track -- find "<company>" and set jobId only for an unambiguous title match, else omit,
    "actionText": only if the user must do something ("Complete the SHL online assessment"), else omit,
