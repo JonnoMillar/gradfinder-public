@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import Link from "next/link";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { WeekPill } from "@/components/WeekPill";
 import { Celebrate } from "@/components/Celebrate";
@@ -69,6 +70,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <NeedsYou />
         {children}
         <Celebrate />
+        {/* Vercel Web Analytics on the hosted demo only: the private app never loads it. */}
+        {process.env.NEXT_PUBLIC_DEMO === "1" && <Analytics />}
       </body>
     </html>
   );
